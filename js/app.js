@@ -431,11 +431,7 @@ function mostrarPerlas(producto) {
 
     const perlas = [
         { nombre: "SIN PERLAS", precio: 0 },
-        { nombre: "MORA AZUL", precio: 15 },
-        { nombre: "FRESA", precio: 15 },
-        { nombre: "LICHEE", precio: 15 },
-        { nombre: "MANGO", precio: 15 },
-        { nombre: "MANZANA VERDE", precio: 15 }
+        ...menu.sodas.perlas
     ];
 
     perlas.forEach(perla => {

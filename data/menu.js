@@ -113,7 +113,8 @@ perlas:[
 {nombre:"FRESA",precio:15},
 {nombre:"LICHEE",precio:15},
 {nombre:"MANGO",precio:15},
-{nombre:"MANZANA VERDE",precio:15}
+{nombre:"MANZANA VERDE",precio:15},
+{nombre:"MARACUYÁ",precio:15}
 
 ]
 }
