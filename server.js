@@ -152,13 +152,7 @@ function validarPedido(datos) {
     const productos = Array.isArray(datos.productos) ? datos.productos : [];
     const total = Number(datos.total);
     if (!cliente || productos.length === 0 || !Number.isFinite(total) || total < 0) return null;
-    const productosLimpios = productos.map((producto) => ({
-        nombre: String(producto?.nombre || "").trim().slice(0, 160),
-        precio: Number(producto?.precio),
-        categoria: ["sodas", "banderillas", "buldak"].includes(String(producto?.categoria || "").trim().toLowerCase())
-            ? String(producto.categoria).trim().toLowerCase()
-            : ""
-    }));
+    const productosLimpios = productos.map((producto) => limpiarProducto(producto));
     if (productosLimpios.some((producto) => !producto.nombre || !Number.isFinite(producto.precio))) return null;
     const totalCalculado = productosLimpios.reduce((suma, producto) => suma + producto.precio, 0);
     return Math.abs(totalCalculado - total) <= 0.01 ? { cliente, productos: productosLimpios, total: totalCalculado } : null;
@@ -178,16 +172,28 @@ function buscarPedido(id) {
 function validarProductos(productos) {
     if (!Array.isArray(productos) || productos.length === 0 || productos.length > 50) return null;
 
-    const productosLimpios = productos.map((producto) => ({
-        nombre: String(producto?.nombre || "").trim().slice(0, 160),
-        precio: Number(producto?.precio),
-        categoria: ["sodas", "banderillas", "buldak"].includes(String(producto?.categoria || "").trim().toLowerCase())
-            ? String(producto.categoria).trim().toLowerCase()
-            : ""
-    }));
+    const productosLimpios = productos.map((producto) => limpiarProducto(producto));
 
     if (productosLimpios.some((producto) => !producto.nombre || !Number.isFinite(producto.precio) || producto.precio < 0)) return null;
     return productosLimpios;
+}
+
+function limpiarProducto(producto) {
+    const categoria = String(producto?.categoria || "").trim().toLowerCase();
+    const limpio = {
+        nombre: String(producto?.nombre || "").trim().slice(0, 160),
+        precio: Number(producto?.precio),
+        categoria: ["sodas", "banderillas", "buldak"].includes(categoria) ? categoria : ""
+    };
+
+    const titulo = String(producto?.ticketPrincipal || "").trim().slice(0, 40);
+    const detalle = String(producto?.ticketSecundaria || "").trim().slice(0, 40);
+    if (categoria === "buldak" && titulo && detalle) {
+        limpio.ticketPrincipal = titulo;
+        limpio.ticketSecundaria = detalle;
+    }
+
+    return limpio;
 }
 
 function separarTexto(texto, ancho) {
@@ -195,21 +201,18 @@ function separarTexto(texto, ancho) {
     const lineas = [];
     let linea = "";
     for (const palabra of palabras) {
-        if (!linea) linea = palabra;
-        else if (`${linea} ${palabra}`.length <= ancho) linea += ` ${palabra}`;
-        else {
+        const caracteres = Array.from(palabra);
+        if (linea && Array.from(linea).length + 1 + caracteres.length > ancho) {
             lineas.push(linea);
-            linea = palabra;
+            linea = "";
         }
+        while (caracteres.length > ancho) {
+            lineas.push(caracteres.splice(0, ancho).join(""));
+        }
+        linea = linea ? linea + " " + palabra : caracteres.join("");
     }
     if (linea) lineas.push(linea);
     return lineas;
-}
-
-function nombreParaTicket(producto) {
-    const esBanderilla = producto.categoria === "banderillas" ||
-        /^LA (CLASICA|ANTOJADIZA|CHEESE MONSTER|ITALIANA)\b/.test(producto.nombre);
-    return esBanderilla ? producto.nombre.replace(/^LA\s+/, "") : producto.nombre;
 }
 
 function crearTicket(pedido, productos = pedido.productos, esTicketSodas = false) {
@@ -223,20 +226,22 @@ function crearTicket(pedido, productos = pedido.productos, esTicketSodas = false
     ];
 
     for (const producto of productos) {
-        const nombre = separarTexto(nombreParaTicket(producto), ancho);
-        if (esTicketSodas) {
-            lineas.push(...nombre);
-            continue;
+        if (!esTicketSodas && producto.ticketPrincipal && producto.ticketSecundaria) {
+            // El marcador permite conservar las tres líneas del combo sin partir el título.
+            lineas.push(`~COMBO~${producto.ticketPrincipal}`);
+            lineas.push(`~COMBO~${producto.ticketSecundaria}`);
+            lineas.push(`~COMBO~${dinero(producto.precio).padStart(32)}`);
+        } else {
+            lineas.push(...separarTexto(producto.nombre, ancho));
+            if (!esTicketSodas) lineas.push(dinero(producto.precio).padStart(ancho));
         }
-        const precio = dinero(producto.precio);
-        lineas.push(...nombre.slice(0, -1));
-        const ultimaLinea = nombre.at(-1) || "";
-        lineas.push(`${ultimaLinea.slice(0, ancho - precio.length).padEnd(ancho - precio.length)}${precio}`);
     }
 
     if (!esTicketSodas) {
         lineas.push("-".repeat(ancho));
         lineas.push(`TOTAL${dinero(total).padStart(ancho - 5)}`);
+        if (pedido.pedidoWhatsApp === true) lineas.push("VENTA WHATSAPP");
+        if (pedido.metodoPago === "TRANSFERENCIA") lineas.push("PAGO POR TRANSFERENCIA");
         if (pedido.metodoPago === "TARJETA") lineas.push("PAGO CON TARJETA");
         lineas.push("---- CORTAR ----");
     } else {
@@ -247,8 +252,8 @@ function crearTicket(pedido, productos = pedido.productos, esTicketSodas = false
     return {
         printerName: ticketPrinter,
         lines: lineas,
-        // El ticket de sodas deja más papel antes de imprimirse para sujetarlo.
-        lineasAvanceInicio: esTicketSodas ? 10 : 0,
+        // El ticket normal ya avanza cinco líneas. Tres más dan ocho entre ambos.
+        lineasAvanceInicio: esTicketSodas ? 3 : 0,
         // El ticket de sodas conserva menos blanco después de su corte.
         lineasAvance: esTicketSodas ? 2 : 5
     };
@@ -352,10 +357,17 @@ app.post("/api/cobrar/:id", requiereMostrador, async (req, res, next) => {
         const pedido = buscarPedido(req.params.id);
         if (!pedido) return res.status(404).json({ ok: false, error: "Pedido no encontrado" });
         if (pedido.estado !== "PENDIENTE") return res.status(409).json({ ok: false, error: "El pedido ya fue procesado" });
+        const { pedidoWhatsApp, pagoPorTransferencia, pagoConTarjeta } = req.body || {};
+        if (pagoPorTransferencia === true && pagoConTarjeta === true) {
+            return res.status(400).json({ ok: false, error: "Selecciona solo un método de pago" });
+        }
         pedido.estado = "PAGADA";
+        if (pedidoWhatsApp === true) pedido.pedidoWhatsApp = true;
         pedido.numeroOrden = siguienteNumeroOrden(fechaHoraLocal().fecha);
         pedido.pagadoEn = new Date().toISOString();
-        pedido.metodoPago = req.body?.pagoConTarjeta === true ? "TARJETA" : "EFECTIVO";
+        if (pagoPorTransferencia === true) pedido.metodoPago = "TRANSFERENCIA";
+        else if (pagoConTarjeta === true) pedido.metodoPago = "TARJETA";
+        else pedido.metodoPago = pedido.pedidoWhatsApp === true ? null : "EFECTIVO";
         pedido.ticket = { estado: "PENDIENTE" };
         await guardarDatos();
         try {
@@ -397,7 +409,11 @@ app.post("/api/cancelar/:id", requiereMostrador, async (req, res, next) => {
     try {
         const pedido = buscarPedido(req.params.id);
         if (!pedido) return res.status(404).json({ ok: false, error: "Pedido no encontrado" });
-        if (pedido.estado !== "PENDIENTE") return res.status(409).json({ ok: false, error: "Solo se pueden cancelar pedidos pendientes" });
+        const whatsappPagadoHoy = pedido.estado === "PAGADA" &&
+            pedido.pedidoWhatsApp === true && pedido.fecha === fechaHoraLocal().fecha;
+        if (pedido.estado !== "PENDIENTE" && !whatsappPagadoHoy) {
+            return res.status(409).json({ ok: false, error: "Solo se pueden cancelar pedidos pendientes o pedidos de WhatsApp pagados hoy y sin entregar" });
+        }
         pedido.estado = "CANCELADO";
         pedido.canceladoEn = new Date().toISOString();
         await guardarDatos();
