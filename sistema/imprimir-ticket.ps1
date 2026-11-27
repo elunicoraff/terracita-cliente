@@ -73,19 +73,29 @@ if ($lineasAvanceInicio -gt 0) {
     $bytes.AddRange([byte[]](0x1B, 0x64, $lineasAvanceInicio))
 }
 foreach ($linea in $ticket.lines) {
-    if ($linea -like "*CORTAR*") {
+    if ($linea.StartsWith("~COMBO~")) {
+        # El combo usa tamaño normal para conservar su título, detalle y precio en tres líneas.
+        $contenido = $linea.Substring(7)
+        $bytes.AddRange([byte[]](0x1D, 0x21, 0x00))
+        $bytes.AddRange($codificacion.GetBytes($contenido + "`n"))
+        $bytes.AddRange([byte[]](0x1D, 0x21, 0x11))
+    } elseif ($linea -like "*CORTAR*") {
         # La guía de corte se imprime pequeña, aunque el ticket use tamaño doble.
         $bytes.AddRange([byte[]](0x1D, 0x21, 0x00))
         $bytes.AddRange([byte[]](0x1B, 0x61, 0x01))
         $bytes.AddRange($codificacion.GetBytes($linea + "`n"))
         $bytes.AddRange([byte[]](0x1B, 0x61, 0x00))
         $bytes.AddRange([byte[]](0x1D, 0x21, 0x11))
-    } elseif ($linea -eq "PAGO CON TARJETA") {
-        # Resalta y centra la forma de pago en la orden de preparación.
+    } elseif ($linea -in @("PAGO CON TARJETA", "VENTA WHATSAPP", "PAGO POR TRANSFERENCIA")) {
+        # Mantiene la altura doble y ajusta el ancho de la leyenda larga.
+        if ($linea -eq "PAGO POR TRANSFERENCIA") {
+            $bytes.AddRange([byte[]](0x1D, 0x21, 0x01))
+        }
         $bytes.AddRange([byte[]](0x1B, 0x61, 0x01))
         $bytes.AddRange([byte[]](0x1B, 0x45, 0x01))
         $bytes.AddRange($codificacion.GetBytes($linea + "`n"))
         $bytes.AddRange([byte[]](0x1B, 0x45, 0x00))
+        $bytes.AddRange([byte[]](0x1D, 0x21, 0x11))
         $bytes.AddRange([byte[]](0x1B, 0x61, 0x00))
     } elseif ($linea -like "ORDEN #*" -or $linea -like "SODAS #*" -or $linea -like "TOTAL*" -or $linea -like "SODAS*") {
         $bytes.AddRange([byte[]](0x1B, 0x61, 0x01)) # Centrar
