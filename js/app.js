@@ -139,7 +139,93 @@ function seleccionarProducto(categoria, producto) {
         return;
     }
 
+    if (categoria === "buldak" && producto.nombre === "COMBO RAMEN") {
+
+        mostrarBanderillaComboRamen(producto);
+        return;
+    }
+
     agregarProducto(producto);
+}
+
+function mostrarBanderillaComboRamen(combo) {
+
+    contenidoDiv.innerHTML =
+        "<h2>ELIGE TU BANDERILLA</h2>";
+
+    const banderillas = [
+        {
+            nombre: "CHEESE MONSTER",
+            precio: 165,
+            ticket: "COMBO BULDAK CHEESE M"
+        },
+        {
+            nombre: "ANTOJADIZA",
+            precio: 155,
+            ticket: "COMBO BULDAK ANTOJADIZA"
+        }
+    ];
+
+    banderillas.forEach(banderilla => {
+
+        const btn = document.createElement("button");
+
+        btn.className = "opcion";
+        btn.textContent = textoConPrecio(banderilla);
+        aplicarDisponibilidad(btn, `producto:banderillas:LA ${banderilla.nombre}`);
+
+        btn.onclick = () =>
+            mostrarCoberturaComboRamen(combo, banderilla);
+
+        contenidoDiv.appendChild(btn);
+    });
+
+    agregarBotonRegresar();
+}
+
+function mostrarCoberturaComboRamen(combo, banderilla) {
+
+    contenidoDiv.innerHTML =
+        "<h2>ELIGE TU COBERTURA</h2>";
+
+    const coberturas = [
+        { etiqueta: "FLAMMIN HOT", ticket: "FLAMMIN HOT" },
+        { etiqueta: "SIN COBERTURA", ticket: "SIN CUBIERTA" }
+    ];
+
+    coberturas.forEach(cobertura => {
+
+        const btn = document.createElement("button");
+
+        btn.className = "opcion";
+        btn.textContent = cobertura.etiqueta;
+
+        btn.onclick = () => {
+
+            comanda.push({
+                nombre: `${banderilla.ticket} / ${cobertura.ticket}`,
+                precio: banderilla.precio,
+                categoria: "buldak",
+                ticketPrincipal: banderilla.ticket,
+                ticketSecundaria: cobertura.ticket
+            });
+
+            renderComanda();
+
+            contenidoDiv.innerHTML =
+                "<h2>✓ COMBO AGREGADO</h2>";
+
+            setTimeout(() => {
+
+                mostrarCategorias();
+
+            }, 450);
+        };
+
+        contenidoDiv.appendChild(btn);
+    });
+
+    agregarBotonRegresar();
 }
 
 function mostrarCubiertas(producto) {
