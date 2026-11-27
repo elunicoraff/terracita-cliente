@@ -26,7 +26,8 @@ nombre:"BULDAK",
 productos:[
 
 {nombre:"BULDAK ATASCADA",precio:145},
-{nombre:"MONCHI LOCA",precio:145}
+{nombre:"MONCHI LOCA",precio:110},
+{nombre:"COMBO RAMEN"}
 
 ]
 },
